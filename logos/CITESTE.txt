@@ -1,0 +1,11 @@
+Logourile oficiale ale locurilor de pe harta.
+
+Aplicatia nu vine cu logourile brandurilor (KFC, Lidl, Ursus etc.): sunt marci inregistrate si se folosesc doar cu acordul lor
+sau din kitul de presa primit de la organizator. Cand le ai, pune fisierele aici (PNG sau WebP patrat, cam 96 x 96 px) si
+scrie in logos.json ce fisier merge la ce loc, dupa codul locului:
+
+{ "F1": "kfc.png", "F2": "trenta-pizza.png", "K1": "lidl.png", "B5": "the-bus.png" }
+
+Codurile: B1 Beraria NIBIRU, B2 Ursus Cooler, B3 Jagermeister, B4 Red Bull, B5 The Bus, B6 Bar (langa Central Stage),
+B7 BAR 16 VIP, B8 Bar privat, F1 KFC, F2 Trenta Pizza, F3 Krust, F4 La Mici, F5 Burgr Factory, K1 Magazin LIDL.
+Locul care are logo il arata pe harta in locul pictogramei. Celelalte raman cu pictograma si numele scris.
