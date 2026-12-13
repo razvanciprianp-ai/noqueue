@@ -17,7 +17,7 @@ Pe laptop se deschide pagina de prezentare, cu telefonul și panoul organizatoru
 - **Ce se cântă acum:** titlul piesei apare la 3 secunde după ce începe. Piesa următoare nu se arată niciodată.
 - **Transport:** autobuzul, trenul și drumul spre casă.
 - **SOS** și alerte de la organizator care ajung pe telefoane în aceeași secundă.
-- **Pentru organizator:** NIBIRU în 3D, așezat 1:1 după harta oficială. Arată oamenii, cozile și zonele fără semnal, oră cu oră, plus panoul „Zone și semnal”.
+- **Pentru organizator:** NIBIRU în 3D, așezat 1:1 după harta oficială. Arată oamenii, cozile și zonele fără semnal, oră cu oră, plus panoul „Zone și semnal”. Personajul tău merge pe alei, pe drumul cel mai scurt, până la locul ales.
 - Aplicația merge și în **engleză** și **offline**, ca aplicație web instalabilă (PWA).
 
 ## Cum îl pornești local
@@ -32,12 +32,16 @@ python -m http.server 8000
 
 Apoi deschizi http://localhost:3000 (sau :8000). Pe ecran îngust se deschide aplicația, pe ecran lat se deschide pagina de prezentare.
 
+Ca să reconstruiești 3D-ul: `python tools/mapfeat.py harta.webp src/nq3d-map.json`, apoi `npm i three@0.187 esbuild` și `npx esbuild src/nq3d.js --bundle --minify --format=iife --outfile=nq3d.js`.
+
 ## Ce e în repository
 
 | Fișier | Ce conține |
 |---|---|
 | `index.html` | toată aplicația și pagina de prezentare (HTML, CSS, JavaScript) |
-| `holo.js` | NIBIRU 3D (three.js), construit și minificat |
+| `nq3d.js` | NIBIRU 3D (three.js), construit și minificat din `src/nq3d.js` |
+| `src/nq3d.js`, `src/nq3d-map.json` | codul 3D-ului și ce a găsit scriptul pe harta oficială: copacii, standurile, semnele, planetele, marea și aleile |
+| `tools/mapfeat.py` | scriptul care citește harta oficială (OpenCV) și scrie `src/nq3d-map.json` |
 | `sat.js` | vederea din satelit |
 | `sw.js`, `manifest.webmanifest` | modul offline și instalarea ca aplicație |
 | `fonts/`, `icons/` | fonturile și iconițele |
@@ -50,7 +54,7 @@ Apoi deschizi http://localhost:3000 (sau :8000). Pe ecran îngust se deschide ap
 
 **Conținut generat cu AI (art. 9.2):** clipul de prezentare, cu imagini și voce, plus textele scrise cu ajutorul AI. Clipul are eticheta „Generat cu AI”.
 
-**Biblioteci:** three.js r187 (MIT), qrcode-generator (MIT), fonturile Anton, Geist și Anybody (SIL Open Font License). Doar la construire și la teste: esbuild (MIT) și Playwright (Apache-2.0).
+**Biblioteci:** three.js r187 (MIT), qrcode-generator (MIT), fonturile Anton, Geist și Anybody (SIL Open Font License). Doar la construire și la teste: esbuild (MIT), Playwright (Apache-2.0), iar pentru scriptul care citește harta OpenCV (Apache-2.0) și NumPy (BSD).
 
 **Date și servicii:**
 - harta oficială NIBIRU și programul Beach, Please! 2026, publicate de festival;

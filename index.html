@@ -5181,7 +5181,7 @@ const FINE=matchMedia('(hover: hover) and (pointer: fine)').matches;
 const H3={lib:null,ph:null,site:null,sel:{},inf:{},mode:{},sub:{},open:false,touched:false};
 function holoLib(){
   if(window.NQHolo)return Promise.resolve(window.NQHolo);
-  if(!H3.lib)H3.lib=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='holo.js';sc.async=true;
+  if(!H3.lib)H3.lib=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='nq3d.js';sc.async=true;
     sc.onload=()=>window.NQHolo?ok(window.NQHolo):no(new Error('holo'));sc.onerror=()=>{H3.lib=null;no(new Error('holo'))};document.head.appendChild(sc)});
   return H3.lib;
 }
@@ -5245,7 +5245,7 @@ function h3make(k,host,inter){
     if(H3[k]||!host.isConnected)return H3[k];
     host.querySelectorAll('.h3load').forEach(x=>x.remove());
     const img=document.querySelector('#mapin img');
-    const inst=N.create(host,{map:img.currentSrc||img.src,ground:'harta3d.webp',groundM:'harta3d-m.webp',night:!/[?&]zi\b/.test(location.search),interactive:!!inter,reduced:RM(),safeTop:k==='site'?60:38,
+    const inst=N.create(host,{map:img.currentSrc||img.src,night:!/[?&]zi\b/.test(location.search),interactive:!!inter,reduced:RM(),safeTop:k==='site'?60:38,
       onSelect:(id,inf)=>{H3.sel[k]=id;H3.inf[k]=inf||null;h3info(k)},onMode:m=>h3sub(k,m),pxMin:typeof PXMIN!=='undefined'?PXMIN:218,
       onTouch:h3hintOff});
     H3[k]=inst;if(inst.fail){const w=host.closest('.h3wrap,.h3v,.h3card');if(w)w.classList.add('h3no');return inst}
