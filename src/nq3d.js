@@ -164,7 +164,7 @@ function create(host, o = {}) {
   const reduced = !!o.reduced, safeTop = o.safeTop || 0, PXM = o.pxMin || PXMIN_DEF, inter0 = !!o.interactive;
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.setClearColor(0x000000, 0);
-  renderer.shadowMap.enabled = !reduced; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.enabled = !reduced; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
   const cv = renderer.domElement; cv.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;outline:none';
   cv.setAttribute('aria-hidden', 'true');
@@ -180,8 +180,8 @@ function create(host, o = {}) {
   /* the table: the official map on a dark slab, like a maquette on a desk */
   const world = new THREE.Group(); scene.add(world);
   const mapTex = new THREE.Texture(); mapTex.colorSpace = THREE.SRGBColorSpace;
-  const side = new THREE.MeshStandardMaterial({ color: 0x17162c, roughness: .9 });
-  const ground = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, emissive: 0x000000 });
+  const side = new THREE.MeshLambertMaterial({ color: 0x17162c });
+  const ground = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x000000 });
   const slab = new THREE.Mesh(new THREE.BoxGeometry(MW, 30, MH), [side, side, ground, side, side, side]);
   slab.position.y = -15; slab.receiveShadow = true; world.add(slab);
   const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(MW, 30, MH)), new THREE.LineBasicMaterial({ color: 0x0AF70A, transparent: true, opacity: .55 }));
@@ -190,7 +190,7 @@ function create(host, o = {}) {
 
   /* what stands up out of the map */
   const feat = new THREE.Group(); world.add(feat);
-  const featMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .82, metalness: .02, vertexColors: true, emissive: 0x000000 });
+  const featMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x000000 });
   /* everything that stands up is also written into a height grid: walkers go round it, and pins, columns and signs stand on its roof */
   const HG = new Float32Array(GR.w * GR.h);
   const fillPoly = (poly, top) => {
@@ -284,11 +284,11 @@ function create(host, o = {}) {
       }
     }
     if (P.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
-      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xf1e6cf, roughness: .7, side: THREE.DoubleSide })); m.castShadow = true; feat.add(m); }
+      const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0xf1e6cf, side: THREE.DoubleSide })); m.castShadow = true; feat.add(m); }
     const PS = F.parasols || [];
     if (PS.length) {
       const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(.7, .7, 1, 5).translate(0, .5, 0), side, PS.length);
-      const tops = new THREE.InstancedMesh(new THREE.ConeGeometry(1, .42, 8).translate(0, .21, 0), new THREE.MeshStandardMaterial({ roughness: .75 }), PS.length);
+      const tops = new THREE.InstancedMesh(new THREE.ConeGeometry(1, .42, 8).translate(0, .21, 0), new THREE.MeshLambertMaterial(), PS.length);
       const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), c4 = new THREE.Color();
       PS.forEach(([x, y, r], i) => {
         m4.compose(new THREE.Vector3(wx(x), 0, wz(y)), q4.identity(), new THREE.Vector3(1, 15, 1)); poles.setMatrixAt(i, m4);
@@ -299,9 +299,9 @@ function create(host, o = {}) {
     }
   }
   /* trees: a crown and a trunk, coloured like the tree on the map */
-  const treeMat = new THREE.MeshStandardMaterial({ roughness: .9, flatShading: true });
+  const treeMat = new THREE.MeshLambertMaterial({ flatShading: true });
   const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), treeMat, F.trees.length);
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.14, .2, 1, 6).translate(0, .5, 0), new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 1 }), F.trees.length);
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.14, .2, 1, 6).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: 0x6b4a32 }), F.trees.length);
   {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
     let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -441,7 +441,6 @@ function create(host, o = {}) {
       const cone = new THREE.Mesh(new THREE.CylinderGeometry(22, 1.5, 760, 16, 1, true).translate(0, 380, 0), m);
       const arm = new THREE.Group(); arm.position.x = -100 + i * 40; arm.add(cone); arm.userData.ph = i * 1.1; beams.add(arm);
     });
-    const light0 = new THREE.PointLight(0xff4fa8, 0, 900, 1.5); light0.position.set(0, 90, 60); g.add(light0); stageGlow.push(light0);
     g.rotation.y = Math.atan2(wx(1120) - wx(p.x) || .0001, wz(900) - wz(p.y));
     { const th = g.rotation.y, hx = 160 * big, hz = 72 * big, ct = Math.cos(th), st = Math.sin(th);
       fillPoly([[hx, hz], [-hx, hz], [-hx, -hz], [hx, -hz]].map(([lx, lz]) => [p.x + lx * ct + lz * st, p.y - lx * st + lz * ct]), 131 * big); }
