@@ -178,11 +178,23 @@ function create(host, o = {}) {
   sun.shadow.bias = -.0005; sun.shadow.normalBias = 1.2; scene.add(sun, sun.target);
   const stageGlow = [];
 
+  /* a soft grain laid over the map at two sizes: up close the ground reads as grass, sand and paving instead of a stretched picture */
+  const grain = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), d = x.createImageData(128, 128);
+    let sd = 9; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < d.data.length; i += 4) { const v = 150 + rr() * 105; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+    x.putImageData(d, 0, 0); x.globalAlpha = .55; x.drawImage(c, 1, 0); x.drawImage(c, 0, 1);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; })();
+  const grained = (m, big, small) => { m.onBeforeCompile = sh => { sh.uniforms.uGrain = { value: grain };
+    sh.fragmentShader = 'uniform sampler2D uGrain;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      #ifdef USE_MAP
+        float gn = texture2D(uGrain, vMapUv * ${big.toFixed(1)}).r * .6 + texture2D(uGrain, vMapUv * ${small.toFixed(1)}).r * .4;
+        diffuseColor.rgb *= .8 + .32 * gn;
+      #endif`); }; return m; };
   /* the table: the official map on a dark slab, like a maquette on a desk */
   const world = new THREE.Group(); scene.add(world);
   const mapTex = new THREE.Texture(); mapTex.colorSpace = THREE.SRGBColorSpace;
   const side = new THREE.MeshLambertMaterial({ color: 0x17162c });
-  const ground = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x000000 });
+  const ground = grained(new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x000000 }), 260, 61);
   const slab = new THREE.Mesh(new THREE.BoxGeometry(MW, 30, MH), [side, side, ground, side, side, side]);
   slab.position.y = -15; slab.receiveShadow = true; world.add(slab);
   const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(MW, 30, MH)), new THREE.LineBasicMaterial({ color: 0x0AF70A, transparent: true, opacity: .55 }));
@@ -191,7 +203,7 @@ function create(host, o = {}) {
 
   /* what stands up out of the map */
   const feat = new THREE.Group(); world.add(feat);
-  const featMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x000000 });
+  const featMat = grained(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x000000 }), 520, 140);
   /* everything that stands up is also written into a height grid: walkers go round it, and pins, columns and signs stand on its roof */
   const HG = new Float32Array(GR.w * GR.h);
   const fillPoly = (poly, top) => {
@@ -789,7 +801,7 @@ function create(host, o = {}) {
   function enterWalk(mx, my, yaw) {
     const q = nearestOpen(mx, my); clearRoute();
     hw = { x: wx(q[0]), z: wz(q[1]), yaw, camYaw: 0, camPitch: .2, camDist: 30, auto: null, phase: 0, spd: 0, cam: null };
-    const c = (data.you && data.you.c) || '#0AF70A'; heroParts.shirt.color.set(c);
+    const c = (data.you && data.you.c) || '#0AF70A'; heroParts.shirt.color.set(c); heroParts.shirt.emissive.set(c).multiplyScalar(.28);
     hero.visible = true; cine = null; tween = null; framed = false; ctl.enabled = false; setStreet(true); placePins();
     camera.near = 1.5; camera.updateProjectionMatrix(); light();
   }
@@ -798,19 +810,11 @@ function create(host, o = {}) {
     camera.near = 4; camera.updateProjectionMatrix(); light();
   }
   const heroMap = () => [hw.x + MW / 2, hw.z + MH / 2];
-  function walkTo(target, after) {                                     // target: a place id or a point [x, y] on the map
-    if (!hw) return false;
-    let goal, face = null;
-    if (typeof target === 'string') { const p = posOf(target); if (!p) return false; const d = door(p); goal = d.door ? [d.x, d.y] : nearestOpen(p.x, p.y); face = [p.x, p.y]; }
-    else goal = nearestOpen(target[0], target[1]);
-    const [hx, hy] = heroMap(), c = curveTo({ x: hx, y: hy }, { x: goal[0], y: goal[1] }), len = c.getLength();
-    if (len < 3) { if (face) hw.yaw = Math.atan2(face[0] - hx, face[1] - hy); if (after) after(); return true; }
-    hw.auto = { c, len, s: 0, face, after }; ribbon(c);
-    if (o.onMode) o.onMode('walk'); wake(); return true;
-  }
-  function walkChain(ids, done) {
-    const next = i => { if (i >= ids.length) { if (done) done(); return; } walkTo(ids[i], () => setTimeout(() => { if (hw) next(i + 1); }, 500)); };
-    next(0);
+  function routeFromHero(id) {                                         // the way from where you stand to a place: a green path on the alleys, you do the walking
+    if (!hw) return false; const p = posOf(id); if (!p) return false;
+    const d = door(p), goal = d.door ? [d.x, d.y] : nearestOpen(p.x, p.y), [hx, hy] = heroMap();
+    const c = curveTo({ x: hx, y: hy }, { x: goal[0], y: goal[1] }); ribbon(c);
+    hw.goal = { id, gx: goal[0], gy: goal[1], fx: p.x, fy: p.y }; wake(); return true;
   }
   let routeMesh = null;
   const CHEV = chevronTexture();
@@ -863,7 +867,7 @@ function create(host, o = {}) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
     routeMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: CHEV, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
-    routeMesh.renderOrder = 5; fxG.add(routeMesh);
+    routeMesh.renderOrder = 5; routeMesh.userData.c = c; fxG.add(routeMesh);
   }
 
   /* pointer: a tap picks a place, a double tap goes back to the whole festival, dragging hands the camera to you */
@@ -886,10 +890,7 @@ function create(host, o = {}) {
     const now = performance.now(), id = hitAt(e);
     if (!id && now - lastTap < 320) { lastTap = 0; select(null); api.aerial(); return; }
     lastTap = now;
-    if (hw) {
-      if (id && !id.startsWith('f:')) { select(id); walkTo(id, () => tell()); return; }
-      const g = groundAt(e); if (g && g[0] > 0 && g[1] > 0 && g[0] < MW && g[1] < MH) walkTo(g); return;
-    }
+    if (hw) { if (id && !id.startsWith('f:')) { select(id); routeFromHero(id); tell(); } return; }
     if (!id) return;
     select(id); api.fly(id);
   });
@@ -927,6 +928,8 @@ function create(host, o = {}) {
         const ok = (x, z) => walkable(x + MW / 2, z + MH / 2);
         if (ok(nx, nz)) { hw.x = nx; hw.z = nz; } else if (ok(nx, hw.z)) hw.x = nx; else if (ok(hw.x, nz)) hw.z = nz;
       }
+      if (routeMesh && !hw.auto) routeMesh.material.map.offset.y -= dt * 1.2;
+      if (hw.goal) { const [hx, hy] = heroMap(); if (Math.hypot(hx - hw.goal.gx, hy - hw.goal.gy) < 16) { clearRoute(); hw.yaw = Math.atan2(hw.goal.fx - hx, hw.goal.fy - hy); hw.goal = null; if (o.onMode) o.onMode('focus'); tell(); } }
       const sp = Math.hypot(hw.x - prevX, hw.z - prevZ) / Math.max(dt, 1e-3); hw.spd = lerp(hw.spd, sp, 1 - Math.exp(-dt * 10));
       const amt = clamp(hw.spd / HERO_SPEED, 0, 1.3); hw.phase += dt * (4 + hw.spd * .28);
       const sw = Math.sin(hw.phase) * amt;
@@ -1017,16 +1020,18 @@ function create(host, o = {}) {
       if (r && r.m) hw.camDist = 46;
       if (o.onMode) o.onMode('street'); tell(); return true;
     },
-    walk(id) {                                                       // you walk there yourself, along the alleys
+    walk(id) {                                                       // the way there from where you are; you walk it with the arrows
       const target = id || selId; if (!target || target === 'f:you') return false;
-      if (!hw) { if (!data.you) return false; const p = posOf(target); enterWalk(data.you.x, data.you.y, p ? Math.atan2(p.x - data.you.x, p.y - data.you.y) : 0); }
-      walkTo(target, () => tell()); tell(); return true;
+      if (!hw) { if (!data.you) return false; enterWalk(data.you.x, data.you.y, 0); }
+      routeFromHero(target);
+      if (routeMesh) { const c = routeMesh.userData.c; if (c) { const a = c.getPointAt(0), b = c.getPointAt(Math.min(1, 20 / c.getLength())); hw.yaw = Math.atan2(b.x - a.x, b.z - a.z); hw.cam = null; } }
+      if (o.onMode) o.onMode('street'); tell(); return true;
     },
-    stroll() {
+    stroll() {                                                       // a walk of your own through the festival, starting where you are
       if (!data.you) return false;
-      const plan = [data.best && data.best.food, data.best && data.best.bar, 'S1'].filter(id => id && places.has(id));
-      if (!hw) enterWalk(data.you.x, data.you.y, 0);
-      walkChain(plan, () => { select('S1'); tell(); }); tell(); return true;
+      if (!hw) enterWalk(data.you.x, data.you.y, 0); else clearRoute();
+      if (hw) hw.goal = null;
+      if (o.onMode) o.onMode('street'); tell(); return true;
     },
     route() {
       const p = posOf(selId), y = data.you; if (!p || !y) return false; wake(); cine = null; exitWalk(); framed = false; if (o.onMode) o.onMode('route');
