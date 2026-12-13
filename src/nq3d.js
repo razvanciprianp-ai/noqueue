@@ -78,7 +78,7 @@ function findPath(ax, ay, bx, by) {
       const X = x + DX[d], Y = y + DY[d]; if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
       const j = Y * w + X, c = cell[j]; if (!c || done[j]) continue;
       if (d > 3 && (!cell[y * w + X] || !cell[Y * w + x])) continue;   // no cutting corners through a stall
-      const ng = g[i] + DC[d] * (c === 1 ? 1 : 2.6);
+      const ng = g[i] + DC[d] * (c === 1 ? 1 : 7);
       if (ng < g[j]) { g[j] = ng; came[j] = i; push(j, ng + hh(j)); }
     }
   }
@@ -327,6 +327,7 @@ function create(host, o = {}) {
       const tr = r * .9;
       if (HG[(y / GR.s | 0) * GR.w + (x / GR.s | 0)] > 0) { m.makeScale(0, 0, 0); trunks.setMatrixAt(i, m); crowns.setMatrixAt(i, m); return; }
       m.compose(new THREE.Vector3(wx(x), 0, wz(y)), q.identity(), new THREE.Vector3(r * .9, tr, r * .9)); trunks.setMatrixAt(i, m);
+      { const gx = x / GR.s | 0, gy = y / GR.s | 0, j = gy * GR.w + gx; GR.cell[j] = 0; if (r > 14 && gx > 0 && gy > 0 && gx < GR.w - 1 && gy < GR.h - 1) GR.cell[j - 1] = GR.cell[j + 1] = GR.cell[j - GR.w] = GR.cell[j + GR.w] = 0; }
       e.set(rnd() * .4, rnd() * 6.28, rnd() * .4);
       m.compose(new THREE.Vector3(wx(x), tr + r * .82, wz(y)), q.setFromEuler(e), new THREE.Vector3(r, r * (1 + rnd() * .25), r));
       crowns.setMatrixAt(i, m);
@@ -460,8 +461,23 @@ function create(host, o = {}) {
       const arm = new THREE.Group(); arm.position.x = -100 + i * 40; arm.add(cone); arm.userData.ph = i * 1.1; beams.add(arm);
     });
     g.rotation.y = Math.atan2(wx(1120) - wx(p.x) || .0001, wz(900) - wz(p.y));
-    { const th = g.rotation.y, hx = 160 * big, hz = 72 * big, ct = Math.cos(th), st = Math.sin(th);
-      fillPoly([[hx, hz], [-hx, hz], [-hx, -hz], [hx, -hz]].map(([lx, lz]) => [p.x + lx * ct + lz * st, p.y - lx * st + lz * ct]), 131 * big); }
+    const th = g.rotation.y, ct = Math.cos(th), st = Math.sin(th), toMap = ([lx, lz]) => [p.x + lx * big * ct + lz * big * st, p.y - lx * big * st + lz * big * ct];
+    const block = (x0, x1, z0, z1, hgt) => fillPoly([[x1, z1], [x0, z1], [x0, z0], [x1, z0]].map(toMap), hgt * big);
+    block(-160, 160, -72, 72, 131);
+    if (p.id === 'S1') {                                              // the main stage is a T: a runway into the crowd, a round B-stage at its end, and the Golden Circle in front
+      g.add(box(26, 10, 124, dark, 0, 0, 122)); g.add(box(29, 2, 126, pinkM, 0, 10, 122));
+      const bst = new THREE.Mesh(new THREE.CylinderGeometry(19, 19, 10, 32).translate(0, 5, 0), dark); bst.position.set(0, 0, 200); bst.castShadow = bst.receiveShadow = true; g.add(bst);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(20.5, 20.5, 2, 32).translate(0, 11, 0), pinkM); brim.position.set(0, 0, 200); g.add(brim);
+      block(-15, 15, 60, 184, 12); block(-20, 20, 180, 220, 12);
+      const goldM = mat('gold', () => new THREE.MeshLambertMaterial({ color: 0xe0b84e, emissive: 0x9a7420, emissiveIntensity: .9 }));
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(300, 210).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffc94d, transparent: true, opacity: .16, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+      floor.position.set(0, .3, 171); g.add(floor);
+      [[-150, -28], [28, 150]].forEach(([a, b]) => { g.add(box(b - a, 4, 1.4, goldM, (a + b) / 2, 0, 276)); block(a, b, 273, 279, 4); });
+      [-150, 150].forEach(x => { g.add(box(1.4, 4, 210, goldM, x, 0, 171)); block(x - 3, x + 3, 66, 276, 4); });
+      const gt = canvasTex(512, 96, c => { c.font = '900 64px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,214,102,.95)'; c.fillText('GOLDEN CIRCLE', 256, 50); });
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(84, 15.75).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: gt, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      gl.position.set(-100, .5, 264); g.add(gl);
+    }
     return { g, screen: { cv: led, tex: lt, act: undefined, t0: 0 }, beams };
   }
   function buildPlaces() {
@@ -800,7 +816,7 @@ function create(host, o = {}) {
   const HERO_SPEED = 32;
   function enterWalk(mx, my, yaw) {
     const q = nearestOpen(mx, my); clearRoute();
-    hw = { x: wx(q[0]), z: wz(q[1]), yaw, camYaw: 0, camPitch: .2, camDist: 30, auto: null, phase: 0, spd: 0, cam: null };
+    hw = { x: wx(q[0]), z: wz(q[1]), yaw, camYaw: 0, camPitch: .2, camDist: 24, auto: null, phase: 0, spd: 0, cam: null };
     const c = (data.you && data.you.c) || '#0AF70A'; heroParts.shirt.color.set(c); heroParts.shirt.emissive.set(c).multiplyScalar(.28);
     hero.visible = true; cine = null; tween = null; framed = false; ctl.enabled = false; setStreet(true); placePins();
     camera.near = 1.5; camera.updateProjectionMatrix(); light();
@@ -856,18 +872,19 @@ function create(host, o = {}) {
   function clearRoute() { if (routeMesh) { fxG.remove(routeMesh); routeMesh.geometry.dispose(); routeMesh = null; } }
   function ribbon(c) {
     clearRoute();
-    const n = Math.max(24, Math.ceil(c.getLength() / 6)), P = [], U = [], I = [];
+    const street = !!hw, half = street ? 1.5 : 7, Y = street ? .35 : 3.2, UL = street ? 5 : 16;
+    const n = Math.max(24, Math.ceil(c.getLength() / (street ? 3 : 6))), P = [], U = [], I = [], pts = [];
     let dist = 0, prev = null;
     for (let i = 0; i <= n; i++) {
       const t = i / n, p = c.getPointAt(t), tg = c.getTangentAt(t); tg.y = 0; tg.normalize();
       if (prev) dist += p.distanceTo(prev); prev = p;
-      const ox = -tg.z * 7, oz = tg.x * 7;
-      P.push(p.x + ox, 3.2, p.z + oz, p.x - ox, 3.2, p.z - oz); U.push(0, dist / 16, 1, dist / 16);
+      const ox = -tg.z * half, oz = tg.x * half; pts.push(p.x, p.z);
+      P.push(p.x + ox, Y, p.z + oz, p.x - ox, Y, p.z - oz); U.push(0, dist / UL, 1, dist / UL);
       if (i < n) { const k = i * 2; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
     routeMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: CHEV, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
-    routeMesh.renderOrder = 5; routeMesh.userData.c = c; fxG.add(routeMesh);
+    routeMesh.renderOrder = 5; routeMesh.userData.c = c; routeMesh.userData.pts = pts; routeMesh.userData.n = n; fxG.add(routeMesh);
   }
 
   /* pointer: a tap picks a place, a double tap goes back to the whole festival, dragging hands the camera to you */
@@ -929,6 +946,12 @@ function create(host, o = {}) {
         if (ok(nx, nz)) { hw.x = nx; hw.z = nz; } else if (ok(nx, hw.z)) hw.x = nx; else if (ok(hw.x, nz)) hw.z = nz;
       }
       if (routeMesh && !hw.auto) routeMesh.material.map.offset.y -= dt * 1.2;
+      if (routeMesh && hw.goal && routeMesh.userData.pts) { hw.trim = (hw.trim || 0) + dt; if (hw.trim > .2) { hw.trim = 0;
+        const pts = routeMesh.userData.pts, n = routeMesh.userData.n; let bi = 0, bd = 1e12;
+        for (let i = 0; i <= n; i++) { const d = (pts[i * 2] - hw.x) ** 2 + (pts[i * 2 + 1] - hw.z) ** 2; if (d < bd) { bd = d; bi = i; } }
+        const tn = performance.now();
+        if (bd > 900 && tn - (hw.rerouted || 0) > 1500) { hw.rerouted = tn; routeFromHero(hw.goal.id); }
+        else { const s0 = Math.max(0, bi - 1); routeMesh.geometry.setDrawRange(s0 * 6, Math.max(0, n - s0) * 6); } } }
       if (hw.goal) { const [hx, hy] = heroMap(); if (Math.hypot(hx - hw.goal.gx, hy - hw.goal.gy) < 16) { clearRoute(); hw.yaw = Math.atan2(hw.goal.fx - hx, hw.goal.fy - hy); hw.goal = null; if (o.onMode) o.onMode('focus'); tell(); } }
       const sp = Math.hypot(hw.x - prevX, hw.z - prevZ) / Math.max(dt, 1e-3); hw.spd = lerp(hw.spd, sp, 1 - Math.exp(-dt * 10));
       const amt = clamp(hw.spd / HERO_SPEED, 0, 1.3); hw.phase += dt * (4 + hw.spd * .28);
@@ -938,8 +961,9 @@ function create(host, o = {}) {
       hero.position.set(hw.x, 0, hw.z); hero.rotation.y = hw.yaw;
       // the camera stays behind you, closer when a roof or a tree would get in the way
       const yaw = hw.yaw + hw.camYaw, fx = Math.sin(yaw), fz = Math.cos(yaw), cy = Math.cos(hw.camPitch), syp = Math.sin(hw.camPitch);
-      const dist = hw.camDist; let roofMax = 0;
-      for (let dd = 3; dd <= dist + 4; dd += 2) roofMax = Math.max(roofMax, roofAt(hw.x - fx * dd * cy + MW / 2, hw.z - fz * dd * cy + MH / 2));
+      const roofAlong = d => { let m = 0; for (let dd = 3; dd <= d + 4; dd += 2) m = Math.max(m, roofAt(hw.x - fx * dd * cy + MW / 2, hw.z - fz * dd * cy + MH / 2)); return m; };
+      let dist = hw.camDist, roofMax = roofAlong(dist);
+      while (dist > 12 && roofMax + 5 > 6 + dist * syp + 2) { dist = Math.max(12, dist - 4); roofMax = roofAlong(dist); }
       const camY = Math.max(6 + dist * syp, roofMax + 5);
       const want = new THREE.Vector3(hw.x - fx * dist * cy, camY, hw.z - fz * dist * cy), look = new THREE.Vector3(hw.x + fx * 26, 9 + Math.max(0, camY - 12) * .25, hw.z + fz * 26);
       if (!hw.cam) hw.cam = { p: camera.position.clone(), t: ctl.target.clone() };
@@ -965,7 +989,7 @@ function create(host, o = {}) {
     queueB.visible = queueH.visible = twinOn;
     if (selRing.visible) selRing.material.opacity = .55 + .4 * pulse;
     const cp = camera.position, low = cp.y < 260;
-    signG.children.forEach(s2 => { if (s2.isSprite) { const d = Math.hypot(s2.position.x - cp.x, s2.position.z - cp.z), k = low ? clamp(d / 700, .3, 1) : 1, b = s2.userData.size;
+    signG.children.forEach(s2 => { if (s2.isSprite) { const d = Math.hypot(s2.position.x - cp.x, s2.position.z - cp.z), k = hw ? clamp(d / 1600, .2, .45) : low ? clamp(d / 700, .3, 1) : 1, b = s2.userData.size;
       s2.scale.set(b * k, b * k, 1); s2.position.y = (s2.userData.base || 0) + 22 + b * k * .5; s2.material.opacity = low ? clamp((d - 40) / 120, 0, 1) : 1; } });
     pins.forEach(r => { const d = Math.hypot(r.g.position.x - cp.x, r.g.position.z - cp.z); r.g.scale.setScalar(hw ? .16 : low && d < 360 ? .4 : 1); });
     domes.forEach(d => { if (!d) return; const R = d.g.children[0].geometry.parameters.radius, dd = Math.hypot(d.g.position.x - cp.x, d.g.position.z - cp.z); if (dd < R * 1.08 && cp.y < R) { d.fillM.opacity = .025; d.wire.material.opacity = .06; } });
@@ -1004,7 +1028,7 @@ function create(host, o = {}) {
     front(id) {                                                      // stand in front of the place, yourself, looking at it
       const p = posOf(id || selId); if (!p) return false; wake(); cine = null;
       let sx2 = p.x, sy2 = p.y; const r = places.get(p.id);
-      if (r && r.m) { const th = r.m.g.rotation.y, far = p.id === 'S1' ? 230 : 170; sx2 = p.x + Math.sin(th) * far; sy2 = p.y + Math.cos(th) * far; }
+      if (r && r.m) { const th = r.m.g.rotation.y, far = p.id === 'S1' ? 296 : 170; sx2 = p.x + Math.sin(th) * far; sy2 = p.y + Math.cos(th) * far; }
       else if (p.door) { sx2 = p.door[0]; sy2 = p.door[1]; }
       else {
         let best = null, bs = -1;
